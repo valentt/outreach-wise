@@ -341,6 +341,22 @@ MIGRATIONS = [
     CREATE INDEX lead_list_members_lead ON lead_list_members(lead_id);
     ALTER TABLE campaigns ADD COLUMN list_id INTEGER REFERENCES lead_lists(id) ON DELETE SET NULL;
     """,
+    """
+    -- Projects: company -> project -> campaign. One campaigns table keyed by project_id; existing
+    -- campaigns stay without a project (NULL). `fields` holds free-form JSON so new attributes need
+    -- no migration.
+    CREATE TABLE projects (
+        id INTEGER PRIMARY KEY,
+        company TEXT NOT NULL,
+        name TEXT NOT NULL,
+        fields TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(fields)),
+        created_at TEXT NOT NULL,
+        UNIQUE (company, name)
+    );
+    ALTER TABLE campaigns ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL;
+    ALTER TABLE campaigns ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';
+    CREATE INDEX campaigns_project ON campaigns(project_id);
+    """,
 ]
 
 DEFAULT_SETTINGS = {

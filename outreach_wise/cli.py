@@ -10,7 +10,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from . import campaigns
+from . import campaigns, db, projects
 
 DEFAULT_DB = "data/outreach_wise.db"
 
@@ -44,6 +44,8 @@ def list_campaigns(conn: sqlite3.Connection) -> list[dict]:
                 "status": row["status"],
                 "mode": row["mode"],
                 "require_approval": bool(row["require_approval"]),
+                "project_id": row["project_id"],
+                "fields": json.loads(row["fields"] or "{}"),
                 "steps": steps,
             }
         )
@@ -56,11 +58,27 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="group", required=True)
     camp = sub.add_parser("campaigns").add_subparsers(dest="action", required=True)
     camp.add_parser("list").add_argument("--json", action="store_true", help="JSON output (the default)")
+    proj = sub.add_parser("projects").add_subparsers(dest="action", required=True)
+    proj.add_parser("list").add_argument("--json", action="store_true", help="JSON output (the default)")
+    sub.add_parser("stats", help="totals overall, per project and per campaign").add_argument(
+        "--json", action="store_true", help="JSON output (the default)"
+    )
     args = parser.parse_args(argv)
 
     conn = open_readonly(args.db)
     try:
-        data = list_campaigns(conn)
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version < len(db.MIGRATIONS):
+            raise SystemExit(
+                f"Database schema is version {version}, this code expects {len(db.MIGRATIONS)}; "
+                "start the app once (it migrates) and try again. The CLI never migrates."
+            )
+        if args.group == "projects":
+            data = projects.list_all(conn)
+        elif args.group == "stats":
+            data = projects.stats(conn)
+        else:
+            data = list_campaigns(conn)
     finally:
         conn.close()
     json.dump(data, sys.stdout, indent=2, ensure_ascii=False)
